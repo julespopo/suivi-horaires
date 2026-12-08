@@ -1,9 +1,9 @@
 #!/bin/bash
 # Sauvegarde des données de Suivi horaires (Supabase) vers iCloud Drive.
 #
-# Lancé chaque jour par macOS (launchd) ; ne fait réellement une sauvegarde
-# que si la dernière a plus de 6 jours. Si le Mac était éteint, la sauvegarde
-# se fait donc au prochain démarrage du programme.
+# Lancé par macOS (launchd) à l'ouverture de session puis toutes les 2 heures
+# tant que le Mac est allumé ; ne fait réellement une sauvegarde que si la
+# dernière a plus de 6 jours. Au réveil du Mac, attend que le réseau revienne.
 #
 #   sauvegarde.sh           sauvegarde si nécessaire
 #   sauvegarde.sh --force   sauvegarde tout de suite
@@ -24,7 +24,10 @@ KEEP_DAYS=1125
 
 log(){ printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG"; }
 notify(){ /usr/bin/osascript -e "display notification \"$1\" with title \"Sauvegarde suivi-horaires\"" >/dev/null 2>&1 || true; }
-fail(){ log "ÉCHEC : $*"; notify "Échec : $*"; exit 1; }
+# En cas d'échec : journal + notification. Lancé par l'application (pas de terminal),
+# on sort « sans erreur » : sinon macOS affiche une fenêtre d'erreur qui garde
+# l'application ouverte et empêche tous les lancements suivants.
+fail(){ log "ÉCHEC : $*"; notify "Échec : $*"; [[ -t 1 ]] && exit 1; exit 0; }
 
 mkdir -p "$(dirname "$LOG")"
 mkdir -p "$DEST" 2>/dev/null && ls "$DEST" >/dev/null 2>&1 \
@@ -33,7 +36,7 @@ mkdir -p "$DEST" 2>/dev/null && ls "$DEST" >/dev/null 2>&1 \
 if [[ "${1:-}" != "--force" ]]; then
   last=$(find "$DEST" -maxdepth 1 -name 'suivi-horaires_*.sql.gz' -mtime -"$MAX_AGE_DAYS" -print -quit 2>/dev/null) \
     || fail "lecture du dossier de sauvegarde impossible"
-  if [[ -n "$last" ]]; then log "À jour : dernière sauvegarde $(basename "$last")"; exit 0; fi
+  [[ -n "$last" ]] && exit 0
 fi
 
 command -v pg_dump >/dev/null || fail "pg_dump introuvable (brew install libpq)"
@@ -43,12 +46,23 @@ export PGPASSWORD
 
 stamp=$(date '+%Y-%m-%d_%H%M')
 tmp=$(mktemp -t suivi-horaires-sauvegarde)
-trap 'rm -f "$tmp" "$tmp.gz"; unset PGPASSWORD' EXIT
+trap 'rm -f "$tmp" "$tmp.gz" "$tmp.err"; unset PGPASSWORD' EXIT
 
-PGCONNECT_TIMEOUT=20 pg_dump \
-  "host=$DB_HOST port=5432 dbname=postgres user=$DB_USER sslmode=require application_name=sauvegarde-hebdo" \
-  --data-only --schema=public --inserts --rows-per-insert=200 --disable-triggers \
-  --no-owner --no-privileges --file="$tmp" 2>>"$LOG" || fail "pg_dump a échoué (voir $LOG)"
+# Juste après le réveil du Mac, le Wi-Fi n'est pas encore là : on réessaie
+# pendant environ 5 minutes avant de déclarer l'échec.
+dump(){
+  PGCONNECT_TIMEOUT=20 pg_dump \
+    "host=$DB_HOST port=5432 dbname=postgres user=$DB_USER sslmode=require application_name=sauvegarde-hebdo" \
+    --data-only --schema=public --inserts --rows-per-insert=200 --disable-triggers \
+    --no-owner --no-privileges --file="$tmp" 2>"$tmp.err"
+}
+attempt=1
+until dump; do
+  if (( attempt >= 6 )); then cat "$tmp.err" >>"$LOG"; fail "pg_dump a échoué (voir $LOG)"; fi
+  sleep 60
+  attempt=$((attempt + 1))
+done
+(( attempt > 1 )) && log "Réseau revenu après $((attempt - 1)) nouvel(s) essai(s)"
 
 # Contrôles : la copie doit contenir les tables principales.
 for table in employees employers work_entries work_segments leave_requests; do

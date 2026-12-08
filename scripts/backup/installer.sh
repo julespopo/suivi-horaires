@@ -6,7 +6,8 @@
 # 2. Copie dans le presse-papiers la commande SQL qui active ce mot de passe :
 #    il suffit de la coller dans l'éditeur SQL de Supabase et de cliquer sur « Run ».
 # 3. Installe le programme dans ~/Library/Application Support et le fait lancer
-#    chaque jour à 12h30 par macOS (il ne sauvegarde qu'une fois par semaine).
+#    par macOS à l'ouverture de session puis toutes les 2 heures (il ne sauvegarde
+#    qu'une fois par semaine).
 #
 #   installer.sh mot-de-passe   étapes 1 et 2
 #   installer.sh programmer     étape 3 (après avoir exécuté la commande SQL)
@@ -54,9 +55,8 @@ cat >"$PLIST" <<EOF
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
   <array><string>/usr/bin/open</string><string>-g</string><string>-j</string><string>-a</string><string>$APP</string></array>
-  <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>30</integer></dict>
-  <key>RunAtLoad</key><false/>
+  <key>StartInterval</key><integer>7200</integer>
+  <key>RunAtLoad</key><true/>
   <key>StandardErrorPath</key><string>$HOME/Library/Logs/suivi-horaires-sauvegarde.log</string>
 </dict>
 </plist>
@@ -64,4 +64,4 @@ EOF
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "✓ Sauvegarde programmée chaque jour à 12h30 (une sauvegarde par semaine)"
+echo "✓ Sauvegarde programmée (vérification toutes les 2 heures, une sauvegarde par semaine)"

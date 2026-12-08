@@ -6,7 +6,7 @@ Les fichiers de sauvegarde ne sont **jamais** envoyés sur GitHub.
 
 ## Fonctionnement
 
-- macOS lance chaque jour à 12h30 la petite application « Sauvegarde suivi-horaires ». Elle est installée dans `~/Library/Application Support/suivi-horaires-sauvegarde/`.
+- macOS lance à l’ouverture de session puis toutes les 2 heures la petite application « Sauvegarde suivi-horaires ». Elle est installée dans `~/Library/Application Support/suivi-horaires-sauvegarde/`.
 - Elle ne fait une sauvegarde que si la dernière a plus de 6 jours. Si le Mac était éteint, elle rattrape donc au prochain passage.
 - Elle se connecte avec le rôle Supabase `backup_reader`, en **lecture seule** (voir `supabase/migrations/20261117090000_backup_reader_role.sql`). Le mot de passe est rangé dans le trousseau macOS, sous « suivi-horaires-sauvegarde ».
 - Avant de déposer le fichier, elle vérifie que les tables principales sont présentes et que l'archive n'est pas corrompue.
