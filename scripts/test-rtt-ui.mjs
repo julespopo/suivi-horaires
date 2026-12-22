@@ -193,6 +193,8 @@ try {
         dayInfoFor(emp.id, '2026-11-01').status === 'before-start'
     )
   );
+  // Le rafraîchissement périodique a pu redessiner la page pendant que l'horloge était en 2030.
+  await page.evaluate(() => render());
   ok(
     'Historique compact, jours repliés et vues détaillées repliées',
     await page.evaluate(

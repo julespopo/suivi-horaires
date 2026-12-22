@@ -176,7 +176,9 @@ try {
   const summary = await page.locator('#employeeWeekSummary').innerText();
   assert.match(summary, /25h30/);
   assert.match(summary, /41h00/);
-  assert.match(summary, /15h30/);
+  // RTT le mercredi matin : 4 jours et demi prévus, soit 36h54.
+  assert.match(summary, /Prévu à ce jour\s*36h54/);
+  assert.match(summary, /−11h24/);
   assert.equal(
     await page.locator('[data-week-date="2026-11-02"] .employee-week-segment').count(),
     2

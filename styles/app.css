@@ -730,7 +730,7 @@ tr:last-child td {
 .completion-day.weekend {
   background: #f3f4f6;
   border-color: #e1e4e8;
-  color: #7a808a;
+  color: #5f6570;
 }
 .completion-day.future {
   opacity: 0.48;
@@ -864,7 +864,7 @@ tr:last-child td {
 }
 .calendar-day.scheduled-off {
   background: #f3f4f6;
-  color: #707782;
+  color: #5f6570;
 }
 .completion-day {
   appearance: none;
@@ -4929,11 +4929,11 @@ td {
   border-color: #57806f !important;
 }
 :root[data-theme='dark'] .btn-primary {
-  background: #4b9375 !important;
+  background: #2f7a5e !important;
   color: #fff !important;
 }
 :root[data-theme='dark'] .btn-primary:hover {
-  background: #4e997a !important;
+  background: #348064 !important;
 }
 :root[data-theme='dark'] .btn-green,
 :root[data-theme='dark'] .employee-arrive {
@@ -5178,7 +5178,7 @@ td {
 :root[data-theme='dark'] .range-day.range-start,
 :root[data-theme='dark'] .range-day.range-end,
 :root[data-theme='dark'] .active-chip {
-  background: #5aa586 !important;
+  background: #2f7a5e !important;
   border-color: #79c3a4 !important;
   color: #fff !important;
 }
@@ -5992,9 +5992,10 @@ body.owner-read-only #planningModal :is(input, select, textarea) {
     gap: 5px;
   }
   .completion-month-calendar .completion-day {
-    min-height: 0;
-    aspect-ratio: 1 / 1.05;
-    padding: 6px 0 0;
+    min-height: 48px;
+    padding: 5px 0 4px;
+    gap: 2px;
+    overflow: hidden;
     border-radius: 11px;
     display: flex;
     flex-direction: column;
@@ -6011,6 +6012,15 @@ body.owner-read-only #planningModal :is(input, select, textarea) {
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+  .completion-month-calendar .completion-day::after {
+    content: attr(data-short);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .completion-month-calendar .completion-day:has(.bulk-check)::after {
+    content: none;
   }
   .completion-month-calendar .bulk-check {
     position: static;
@@ -6034,4 +6044,20 @@ body:has(.modal.open) .app-nav {
 body:has(.modal.open) .floating-settings,
 body:has(.modal.open) .floating-actions {
   visibility: hidden;
+}
+.employee-week-summary small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+/* L'attribut hidden l'emporte sur le display des composants (.btn, etc.). */
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 360px) {
+  .completion-month-calendar .completion-day::after {
+    font-size: 8.5px;
+    letter-spacing: -0.02em;
+  }
 }

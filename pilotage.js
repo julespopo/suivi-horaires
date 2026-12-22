@@ -382,7 +382,16 @@ function renderCompletionCalendar() {
           : '';
       const holiday = publicHolidayName(date);
       const label = info.kind === 'weekend' ? (holiday ? 'Férié' : 'Repos') : info.label;
-      return `<button class="${cls}" ${holiday ? `title="${ownerEscape(holiday)}"` : ''} onclick="${action}"><div class="completion-number">${planningView === 'week' ? new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' }).format(d) : d.getDate()}</div><div class="completion-label">${label}</div>${names}${planningSelectionMode ? `<div class="bulk-check">${selected ? '✓' : ''}</div>` : ''}</button>`;
+      // Version courte pour les petites cases du téléphone.
+      const short =
+        info.kind === 'weekend'
+          ? label
+          : info.kind === 'all'
+            ? '✓'
+            : info.count || info.kind === 'none'
+              ? `${info.count}/${info.total}`
+              : '';
+      return `<button class="${cls}" data-short="${short}" ${holiday ? `title="${ownerEscape(holiday)}"` : ''} onclick="${action}"><div class="completion-number">${planningView === 'week' ? new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' }).format(d) : d.getDate()}</div><div class="completion-label">${label}</div>${names}${planningSelectionMode ? `<div class="bulk-check">${selected ? '✓' : ''}</div>` : ''}</button>`;
     })
     .join('');
   completionCalendar.innerHTML = `<div class="${planningView === 'week' ? 'completion-week-calendar' : 'completion-month-calendar'}">${head}<div class="calendar-grid completion-grid ${planningView === 'week' ? 'planning-week-grid' : ''}">${blanks}${cells}</div></div>`;
@@ -679,17 +688,21 @@ function generateMonthlyPDF() {
   setTimeout(() => window.print(), 80);
 }
 
-// Heures prévues de la semaine jusqu'à aujourd'hui : contrat ÷ 5 par jour prévu
-// déjà passé (aujourd'hui compte seulement si la journée est terminée).
+// Heures prévues d'une semaine, limitées à aujourd'hui si elle est en cours :
+// contrat ÷ 5 par jour prévu, rien pour un férié, un congé ou un RTT, la moitié
+// pour une demi-journée de RTT. Aujourd'hui ne compte qu'à hauteur des heures déjà
+// faites : une journée en cours (pause de midi) ne crée pas de retard.
 function expectedWeekMinutesToDate(empId, weekStart, today = iso()) {
-  const perDay = employeeSettings(empId).weeklyObjectiveMinutes / 5;
-  let days = 0;
-  for (const date of listDates(weekStart, dateObjFromIso(today))) {
-    if (!isPlannedWorkingDay(empId, date) || isOnValidatedLeave(empId, date)) continue;
-    if (date === today && dayInfoFor(empId, date).status !== 'complete') continue;
-    days++;
+  const perDay = Number(employeeSettings(empId).weeklyObjectiveMinutes || 0) / 5,
+    [start, end] = weekBounds(weekStart);
+  let expected = 0;
+  for (const date of listDates(start, end)) {
+    if (date > today || !isPlannedWorkingDay(empId, date) || isOnValidatedLeave(empId, date))
+      continue;
+    const due = hasHalfDayRTT(empId, date) ? perDay / 2 : perDay;
+    expected += date === today ? Math.min(due, workMinutesForDay(empId, date)) : due;
   }
-  return Math.round(Math.min(days, 5) * perDay);
+  return Math.round(Math.min(expected, perDay * 5));
 }
 function teamRow(e, ws, we, ms, me) {
   const week = totalFor(e.id, ws, we),
@@ -770,7 +783,7 @@ function renderOwner() {
               newest === oldest
                 ? frDate(newest)
                 : `du ${shortDate(oldest)} au ${shortDate(newest)}`;
-          return `<div class="validation-group"><div class="validation-group-main"><strong>${ownerEscape(emp.name)}</strong><div class="subtle">${days.length} journée${days.length > 1 ? 's' : ''} · ${range} · ${fmtMin(minutes)}</div></div><button class="btn btn-outline btn-small" type="button" data-validation-week="${emp.id}" data-validation-date="${newest}">${isOwnerReadOnly() ? 'Voir' : 'Vérifier et valider'}</button></div>`;
+          return `<div class="validation-group"><div class="validation-group-main"><strong>${ownerEscape(emp.name)}</strong><div class="subtle">${days.length} journée${days.length > 1 ? 's' : ''} · ${range} · ${fmtMin(minutes)}</div></div><button class="btn btn-outline btn-small" type="button" data-validation-week="${emp.id}" data-validation-date="${oldest}">${isOwnerReadOnly() ? 'Voir' : 'Vérifier et valider'}</button></div>`;
         })
         .join('')
     : '<div class="empty">Aucune journée en attente de validation.</div>';

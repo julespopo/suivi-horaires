@@ -14,6 +14,7 @@ const employeeWeekElements = Object.fromEntries(
     'ValidateAll',
     'Message',
     'Days',
+    'NextPending',
     'Backlog',
     'BacklogTitle',
     'BacklogDays'
@@ -83,6 +84,16 @@ function closeEmployeeWeek() {
   );
   const back = employeeWeekState.returnFocus;
   (back?.closest?.('#validationList') ? back : card || back)?.focus();
+}
+function openNextPendingWeek() {
+  const date = employeeWeekElements.NextPending.dataset.date;
+  if (!employeeWeekState || employeeWeekBusy || !date) return;
+  employeeWeekState.startDate = iso(startOfWeek(dateObjFromIso(date)));
+  employeeWeekElements.Message.textContent = '';
+  renderEmployeeWeek();
+  const sheet = employeeWeekElements.Modal.querySelector('.sheet');
+  sheet.scrollTop = 0;
+  sheet.focus();
 }
 function shiftEmployeeWeek(step) {
   if (!employeeWeekState || employeeWeekBusy) return;
@@ -185,10 +196,11 @@ function renderEmployeeWeek() {
     objective = employeeSettings(employee.id).weeklyObjectiveMinutes;
   employeeWeekElements.Title.textContent = employee.name;
   employeeWeekElements.Period.textContent = `Du ${shortDate(iso(start))} au ${shortDate(iso(end))}/${end.getFullYear()}`;
-  // Semaine en cours : l'écart porte sur les jours déjà passés, comme sur l'accueil.
+  // Même calcul que sur l'accueil : jours déjà passés, sans fériés, congés ni RTT.
   const inProgress = iso(end) >= iso(),
-    reference = inProgress ? expectedWeekMinutesToDate(employee.id, iso(start)) : objective;
-  employeeWeekElements.Summary.innerHTML = `<div><span>Heures saisies</span><strong>${fmtMin(total)}</strong></div><div><span>Prévu / semaine</span><strong>${fmtMin(objective)}</strong></div><div><span>${inProgress ? 'Écart à ce jour' : 'Écart'}</span><strong class="${total >= reference ? 'text-positive' : 'text-muted'}">${fmtSignedMin(total - reference)}</strong></div>`;
+    reference = expectedWeekMinutesToDate(employee.id, start),
+    expectedLabel = inProgress ? 'Prévu à ce jour' : 'Prévu';
+  employeeWeekElements.Summary.innerHTML = `<div><span>Heures saisies</span><strong>${fmtMin(total)}</strong></div><div><span>${expectedLabel}</span><strong>${fmtMin(reference)}</strong><small>sur ${fmtMin(objective)}</small></div><div><span>Écart</span><strong class="${total >= reference ? 'text-positive' : 'text-muted'}">${fmtSignedMin(total - reference)}</strong></div>`;
   employeeWeekElements.Pending.textContent = pending.length
     ? `${pending.length} journée${pending.length > 1 ? 's' : ''} à valider`
     : 'Aucune journée à valider';
@@ -222,6 +234,11 @@ function renderEmployeeWeek() {
     .reverse();
   const backlog = employeeWeekPendingDates(employee.id, otherDates);
   employeeWeekElements.Backlog.classList.toggle('hidden', !backlog.length);
+  // Semaine traitée : proposer la prochaine semaine qui contient des journées à valider.
+  const nextPending = !pending.length && !employeeWeekBusy ? backlog[backlog.length - 1] : null;
+  employeeWeekElements.NextPending.hidden = !nextPending;
+  employeeWeekElements.NextPending.dataset.date = nextPending || '';
+  employeeWeekElements.ValidateAll.hidden = !!nextPending;
   employeeWeekElements.BacklogTitle.textContent = `Autres journées à valider (${backlog.length})`;
   employeeWeekElements.BacklogDays.innerHTML = backlog
     .map(date => employeeWeekDayHtml(employee.id, date))

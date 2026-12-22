@@ -191,6 +191,90 @@ try {
   assert.match(await page.locator('#employeeWeekPeriod').innerText(), /16/);
   await page.evaluate(() => closeEmployeeWeek());
   ok('À valider : une ligne par salarié, qui ouvre sa semaine pour tout valider');
+  // Cas particuliers de l'écart (semaine du 9/11 : le mercredi 11 est férié).
+  const cases = await page.evaluate(() => {
+    const saved = [APP_DATA, V2_DATA];
+    const run = ({ today, leaves = [], planned = {}, days = [] }) => {
+      APP_DATA = {
+        entries: days.map(([date, start, end]) => ({
+          employeeId: 'a',
+          date,
+          status: 'worked',
+          arrival: start,
+          departure: end,
+          pause: 0
+        })),
+        settings: {
+          plannedDays: { a: planned },
+          employeeSettings: saved[0].settings.employeeSettings
+        }
+      };
+      V2_DATA = {
+        ...saved[1],
+        segments: days.map(([date, start, end], i) => ({
+          id: 'x' + i,
+          employeeId: 'a',
+          date,
+          employerId: 'farm',
+          employerName: 'Ferme',
+          start,
+          end
+        })),
+        leaves: leaves.map(([type, date]) => ({
+          employeeId: 'a',
+          type,
+          startDate: date,
+          endDate: date,
+          status: 'validated'
+        }))
+      };
+      return expectedWeekMinutesToDate('a', dateObjFromIso(today), today);
+    };
+    const week = '2026-11-22';
+    const out = {
+      complete: run({ today: week }),
+      ferie: run({ today: '2026-11-15' }),
+      ferieTravaille: run({ today: '2026-11-15', planned: { '2026-11-11': true } }),
+      conge: run({ today: week, leaves: [['paid_leave', '2026-11-17']] }),
+      demiRtt: run({ today: week, leaves: [['rtt_morning', '2026-11-17']] }),
+      samediPrevu: run({ today: week, planned: { '2026-11-21': true } }),
+      midi: run({ today: '2026-11-16', days: [['2026-11-16', '07:30', '12:00']] }),
+      longue: run({ today: '2026-11-16', days: [['2026-11-16', '07:00', '17:00']] })
+    };
+    [APP_DATA, V2_DATA] = saved;
+    return out;
+  });
+  assert.deepEqual(cases, {
+    complete: 2460,
+    ferie: 1968,
+    ferieTravaille: 2460,
+    conge: 1968,
+    demiRtt: 2214,
+    samediPrevu: 2460,
+    midi: 270,
+    longue: 492
+  });
+  ok('Écart : fériés, congés, demi-RTT, samedi prévu et journée en cours');
+  // Deux semaines en attente : on commence par la plus ancienne, puis on passe à la suivante.
+  await page.evaluate(() => {
+    APP_DATA.entries.push({ ...APP_DATA.entries[0], date: '2026-11-10' });
+    renderOwner();
+  });
+  await page.getByRole('button', { name: 'Vérifier et valider' }).click();
+  assert.match(await page.locator('#employeeWeekPeriod').innerText(), /09\/11/);
+  assert.equal(await page.locator('#employeeWeekNextPending').isVisible(), false);
+  await page.evaluate(() => {
+    APP_DATA.entries.at(-1).validationStatus = 'validated';
+    renderOwner();
+  });
+  await page.click('#employeeWeekNextPending');
+  assert.match(await page.locator('#employeeWeekPeriod').innerText(), /16\/11/);
+  await page.evaluate(() => {
+    closeEmployeeWeek();
+    APP_DATA.entries.pop();
+    renderOwner();
+  });
+  ok('À valider : passage à la semaine suivante en attente');
   await page.click('#floatingSettings');
   await page.click('[aria-label="Outils et réglages"]');
   await page.locator('#viewerList .viewer-row').waitFor();

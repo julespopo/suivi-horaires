@@ -457,31 +457,35 @@ function renderTasks() {
       : '');
 }
 
-// Barre d'onglets : l'onglet de la rubrique visible à l'écran est mis en avant.
+// Barre d'onglets : la rubrique affichée en haut de l'écran est mise en avant.
 function setupTabTracking() {
   const tabs = [...document.querySelectorAll('.app-nav .tab')];
-  if (!tabs.length || !('IntersectionObserver' in window)) return;
-  const setActive = id =>
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const shown = tabs
+      .map(tab => ({ tab, section: document.querySelector(tab.getAttribute('href')) }))
+      .filter(({ section }) => section?.getClientRects().length);
+    if (!shown.length) return;
+    const atBottom = scrollY > 0 && innerHeight + scrollY >= document.body.scrollHeight - 4;
+    const current = atBottom
+      ? shown[shown.length - 1]
+      : shown.filter(x => x.section.getBoundingClientRect().top <= innerHeight * 0.35).pop() ||
+        shown[0];
     tabs.forEach(tab => {
-      const on = tab.getAttribute('href') === '#' + id;
+      const on = tab === current.tab;
       tab.classList.toggle('active', on);
       if (on) tab.setAttribute('aria-current', 'location');
       else tab.removeAttribute('aria-current');
     });
-  const ratios = new Map();
-  const observer = new IntersectionObserver(
-    items => {
-      items.forEach(item => ratios.set(item.target.id, item.intersectionRatio));
-      const best = [...ratios].sort((a, b) => b[1] - a[1])[0];
-      if (best && best[1] > 0) setActive(best[0]);
-    },
-    { threshold: [0, 0.15, 0.4, 0.7], rootMargin: '-15% 0px -35% 0px' }
-  );
-  tabs.forEach(tab => {
-    const section = document.querySelector(tab.getAttribute('href'));
-    if (section) observer.observe(section);
-    tab.addEventListener('click', () => setActive(tab.getAttribute('href').slice(1)));
-  });
+  };
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(update);
+  };
+  addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', queue);
 }
 setupTabTracking();
 

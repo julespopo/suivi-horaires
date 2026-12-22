@@ -4,8 +4,8 @@
 <main id="appView" class="shell hidden">
   <div id="readOnlyBanner" class="read-only-banner" role="status" hidden><strong>Consultation seule</strong><span>Vous pouvez tout consulter et exporter les synthèses, sans rien modifier.</span></div>
   <header class="app-header owner-header"><div class="app-identity"><div class="eyebrow">Pilotage</div><h1 class="brand">Suivi des horaires</h1><div class="subtle" id="ownerToday"></div></div></header>
-  <section class="card section team-card" aria-labelledby="teamTitle"><div class="row team-card-head"><div><h2 class="h2" id="teamTitle">L’équipe</h2><div class="subtle" id="teamPeriod"></div></div></div><div id="cards" class="team-board"></div><p class="note team-note">L’écart compare les heures faites aux heures prévues jusqu’à aujourd’hui (contrat ÷ 5 par jour prévu).</p></section>
-  <section class="card section validation-card"><div class="row"><div><h2 class="h2">À valider</h2><div class="subtle">Les journées terminées par les salariés, regroupées par personne. Ouvre la semaine pour vérifier, puis valide tout d’un coup.</div></div><span id="validationBadge" class="status neutral"></span></div><div id="validationList" class="section validation-groups"></div></section>
+  <section class="card section team-card" aria-labelledby="teamTitle"><div class="row team-card-head"><div><h2 class="h2" id="teamTitle">L’équipe</h2><div class="subtle" id="teamPeriod"></div></div></div><div id="cards" class="team-board"></div><p class="note team-note">L’écart porte sur les jours déjà passés : contrat ÷ 5 par jour prévu, sans les fériés, les congés ni les RTT.</p></section>
+  <section class="card section validation-card"><div class="row"><div><h2 class="h2">À valider</h2><div class="subtle">Les journées terminées par les salariés, regroupées par personne. Ouvre la semaine pour la vérifier, puis valide-la en une fois.</div></div><span id="validationBadge" class="status neutral"></span></div><div id="validationList" class="section validation-groups"></div></section>
 
 
   <section class="card section"><div class="row mobile-stack"><div><div class="h2">Planning & complétude</div><div class="subtle">Planifie plusieurs jours d’un coup, ou ouvre une journée pour gérer les employés individuellement.</div></div><span id="pendingBadge" class="status neutral"></span></div>
@@ -92,7 +92,7 @@
     </div>
     <div class="employee-week-back"><button class="btn-link" id="employeeWeekCurrent" type="button" onclick="resetEmployeeWeek()">Revenir à la semaine en cours</button></div>
     <div class="employee-week-summary section" id="employeeWeekSummary"></div>
-    <div class="employee-week-validation section"><span class="status neutral" id="employeeWeekPending"></span><button class="btn btn-green" id="employeeWeekValidateAll" type="button" onclick="validateEmployeeWeek()">Valider les journées</button></div>
+    <div class="employee-week-validation section"><span class="status neutral" id="employeeWeekPending"></span><button class="btn btn-green" id="employeeWeekValidateAll" type="button" onclick="validateEmployeeWeek()">Valider les journées</button><button class="btn btn-outline" id="employeeWeekNextPending" type="button" onclick="openNextPendingWeek()" hidden>Semaine suivante à valider</button></div>
     <div id="employeeWeekMessage" class="note employee-week-message" role="status" aria-live="polite"></div>
     <div class="employee-week-days section" id="employeeWeekDays"></div>
     <details class="employee-week-backlog section hidden" id="employeeWeekBacklog"><summary id="employeeWeekBacklogTitle"></summary><div class="employee-week-days section" id="employeeWeekBacklogDays"></div></details>
