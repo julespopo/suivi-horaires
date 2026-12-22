@@ -124,16 +124,18 @@ ok(
   appSource.includes('assertLoginResult') && appSource.includes('too_many_login_attempts')
 );
 
-const cssFiles = ['styles/base.css', 'styles/v2.css', 'styles/current.css'];
+const cssFiles = ['styles/app.css'];
 for (const path of cssFiles) {
-  ok(`CSS modulaire présent: ${path}`, exists(path));
+  ok(`Feuille de style unique présente: ${path}`, exists(path));
 }
+for (const old of ['styles/base.css', 'styles/v2.css', 'styles/current.css'])
+  ok(`Ancienne couche supprimée: ${old}`, !exists(old));
 ok('Ancien styles.css supprimé', !exists('styles.css'));
 
 for (const page of ['index.html', 'employee.html', 'pilotage.html']) {
   const html = read(page);
   ok(
-    `CSS modulaire chargé dans ${page}`,
+    `Feuille de style chargée dans ${page}`,
     cssFiles.every(path => html.includes(path))
   );
 }
