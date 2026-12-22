@@ -185,7 +185,10 @@ function renderEmployeeWeek() {
     objective = employeeSettings(employee.id).weeklyObjectiveMinutes;
   employeeWeekElements.Title.textContent = employee.name;
   employeeWeekElements.Period.textContent = `Du ${shortDate(iso(start))} au ${shortDate(iso(end))}/${end.getFullYear()}`;
-  employeeWeekElements.Summary.innerHTML = `<div><span>Heures saisies</span><strong>${fmtMin(total)}</strong></div><div><span>Prévu / semaine</span><strong>${fmtMin(objective)}</strong></div><div><span>Écart</span><strong class="${total >= objective ? 'text-positive' : 'text-muted'}">${fmtSignedMin(total - objective)}</strong></div>`;
+  // Semaine en cours : l'écart porte sur les jours déjà passés, comme sur l'accueil.
+  const inProgress = iso(end) >= iso(),
+    reference = inProgress ? expectedWeekMinutesToDate(employee.id, iso(start)) : objective;
+  employeeWeekElements.Summary.innerHTML = `<div><span>Heures saisies</span><strong>${fmtMin(total)}</strong></div><div><span>Prévu / semaine</span><strong>${fmtMin(objective)}</strong></div><div><span>${inProgress ? 'Écart à ce jour' : 'Écart'}</span><strong class="${total >= reference ? 'text-positive' : 'text-muted'}">${fmtSignedMin(total - reference)}</strong></div>`;
   employeeWeekElements.Pending.textContent = pending.length
     ? `${pending.length} journée${pending.length > 1 ? 's' : ''} à valider`
     : 'Aucune journée à valider';

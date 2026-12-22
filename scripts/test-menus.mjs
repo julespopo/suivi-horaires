@@ -99,7 +99,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   assert.equal(await menuOpen(), true);
   ok('Mode jour / nuit : le menu reste ouvert');
-  await page.mouse.click(300, 300);
+  await page.mouse.click(4, 4);
   assert.equal(await menuOpen(), false);
   ok('Clic à côté : le menu se ferme');
   await page.click('#floatingSettings');

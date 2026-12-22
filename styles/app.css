@@ -6031,3 +6031,7 @@ body.owner-read-only #planningModal :is(input, select, textarea) {
 body:has(.modal.open) .app-nav {
   visibility: hidden;
 }
+body:has(.modal.open) .floating-settings,
+body:has(.modal.open) .floating-actions {
+  visibility: hidden;
+}
