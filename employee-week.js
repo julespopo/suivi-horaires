@@ -60,11 +60,11 @@ function employeeWeekDaySignature(employeeId, date) {
     leave: leave && [leave.type, leave.startDate, leave.endDate]
   });
 }
-function openEmployeeWeek(employeeId) {
+function openEmployeeWeek(employeeId, date = null) {
   if (employeeWeekBusy || !EMPLOYEES.some(employee => employee.id === employeeId)) return;
   employeeWeekState = {
     employeeId,
-    startDate: iso(startOfWeek(new Date())),
+    startDate: iso(startOfWeek(date ? dateObjFromIso(date) : new Date())),
     returnFocus: document.activeElement
   };
   employeeWeekElements.Message.textContent = '';
@@ -81,7 +81,8 @@ function closeEmployeeWeek() {
   const card = [...cards.querySelectorAll('[data-week-employee]')].find(
     el => el.dataset.weekEmployee === employeeWeekState.employeeId
   );
-  (card || employeeWeekState.returnFocus)?.focus();
+  const back = employeeWeekState.returnFocus;
+  (back?.closest?.('#validationList') ? back : card || back)?.focus();
 }
 function shiftEmployeeWeek(step) {
   if (!employeeWeekState || employeeWeekBusy) return;
@@ -302,6 +303,10 @@ cards.addEventListener('keydown', event => {
     event.preventDefault();
     openEmployeeWeek(card.dataset.weekEmployee);
   }
+});
+validationList.addEventListener('click', event => {
+  const button = event.target.closest('[data-validation-week]');
+  if (button) openEmployeeWeek(button.dataset.validationWeek, button.dataset.validationDate);
 });
 employeeWeekElements.Modal.addEventListener('click', event => {
   const validate = event.target.closest('[data-week-validate]'),

@@ -178,6 +178,19 @@ try {
   assert.equal(await page.locator('#readOnlyBanner').isVisible(), false);
   assert.ok((await visibleEditActions(page)) >= 3);
   ok('Admin : pas de bandeau, actions de modification visibles');
+  // Mercredi 18/11 : lundi et mardi sont passés, soit 2 × 8h12 prévues à ce jour.
+  assert.match(
+    await page.locator('[data-week-employee="a"]').innerText(),
+    /Prévu à ce jour 16h24 · écart −12h24/
+  );
+  ok('Équipe : écart calculé sur les jours déjà passés, pas sur la semaine entière');
+  assert.equal(await page.locator('#validationList .validation-group').count(), 1);
+  assert.match(await page.locator('#validationList').innerText(), /Salarié A\s*1 journée/);
+  await page.getByRole('button', { name: 'Vérifier et valider' }).click();
+  assert.equal(await page.locator('#employeeWeekModal').isVisible(), true);
+  assert.match(await page.locator('#employeeWeekPeriod').innerText(), /16/);
+  await page.evaluate(() => closeEmployeeWeek());
+  ok('À valider : une ligne par salarié, qui ouvre sa semaine pour tout valider');
   await page.click('#floatingSettings');
   await page.click('[aria-label="Outils et réglages"]');
   await page.locator('#viewerList .viewer-row').waitFor();

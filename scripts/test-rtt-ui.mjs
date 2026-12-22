@@ -4,9 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = process.cwd();
-const expectedStyle = fs
-  .readFileSync('sw.js', 'utf8')
-  .match(/'\.\/(styles\/current\.css[^']+)'/)[1];
+const expectedStyle = fs.readFileSync('sw.js', 'utf8').match(/'\.\/(styles\/app\.css[^']+)'/)[1];
 const expectedCache = fs.readFileSync('sw.js', 'utf8').match(/const CACHE\s*=\s*'([^']+)'/)[1];
 const server = http.createServer((req, res) => {
   const file = path.join(
@@ -423,8 +421,8 @@ try {
   }, expectedCache);
   ok(
     'PWA : scripts et styles versionnés en cache',
-    cached.some(u => u.endsWith('app.js?v=rgpd-20261126')) &&
-      cached.some(u => u.endsWith('employee.js?v=rgpd-20261126')) &&
+    cached.some(u => u.endsWith('app.js?v=refonte-20261222')) &&
+      cached.some(u => u.endsWith('employee.js?v=refonte-20261222')) &&
       cached.some(u => u.endsWith(expectedStyle))
   );
   await pwaContext.setOffline(true);

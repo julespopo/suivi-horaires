@@ -1,5 +1,6 @@
 const params = new URLSearchParams(location.search),
-  EMPLOYEE_LINK_KEY = 'hours_employee_link_token_v2';
+  EMPLOYEE_LINK_KEY = 'hours_employee_link_token_v2',
+  TASKS_SHOWN = 5;
 let linkToken = params.get('token') || localStorage.getItem(EMPLOYEE_LINK_KEY) || '';
 let emp = null,
   saving = false,
@@ -435,7 +436,7 @@ function renderTasks() {
   const hasTasks = tasks.length > 0;
   const tasksSection = document.getElementById('tasks');
   const tasksTab = document.getElementById('tasksTab');
-  taskCount.textContent = hasTasks ? `(${tasks.length})` : '';
+  taskCount.textContent = hasTasks ? String(tasks.length) : '';
   if (tasksTab) tasksTab.classList.toggle('hidden', !hasTasks);
   if (tasksSection) tasksSection.classList.toggle('hidden', !hasTasks);
   if (!hasTasks) {
@@ -446,13 +447,43 @@ function renderTasks() {
   }
   taskBadge.textContent = `${tasks.length} jour${tasks.length > 1 ? 's' : ''}`;
   taskBadge.className = 'status warn';
-  taskList.innerHTML = tasks
-    .map(
-      t =>
-        `<div class="task row"><div><div class="task-title">${frDate(t.date)}</div><div class="task-meta">${t.missing}</div></div><button class="btn btn-outline" onclick="openDay('${t.date}','task')">Compléter</button></div>`
-    )
-    .join('');
+  const taskRow = t =>
+    `<div class="task row"><div><div class="task-title">${frDate(t.date)}</div><div class="task-meta">${t.missing}</div></div><button class="btn btn-outline" onclick="openDay('${t.date}','task')">Compléter</button></div>`;
+  const more = tasks.slice(TASKS_SHOWN);
+  taskList.innerHTML =
+    tasks.slice(0, TASKS_SHOWN).map(taskRow).join('') +
+    (more.length
+      ? `<details class="task-more"><summary>Voir les ${more.length} autre${more.length > 1 ? 's' : ''} journée${more.length > 1 ? 's' : ''}</summary>${more.map(taskRow).join('')}</details>`
+      : '');
 }
+
+// Barre d'onglets : l'onglet de la rubrique visible à l'écran est mis en avant.
+function setupTabTracking() {
+  const tabs = [...document.querySelectorAll('.app-nav .tab')];
+  if (!tabs.length || !('IntersectionObserver' in window)) return;
+  const setActive = id =>
+    tabs.forEach(tab => {
+      const on = tab.getAttribute('href') === '#' + id;
+      tab.classList.toggle('active', on);
+      if (on) tab.setAttribute('aria-current', 'location');
+      else tab.removeAttribute('aria-current');
+    });
+  const ratios = new Map();
+  const observer = new IntersectionObserver(
+    items => {
+      items.forEach(item => ratios.set(item.target.id, item.intersectionRatio));
+      const best = [...ratios].sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] > 0) setActive(best[0]);
+    },
+    { threshold: [0, 0.15, 0.4, 0.7], rootMargin: '-15% 0px -35% 0px' }
+  );
+  tabs.forEach(tab => {
+    const section = document.querySelector(tab.getAttribute('href'));
+    if (section) observer.observe(section);
+    tab.addEventListener('click', () => setActive(tab.getAttribute('href').slice(1)));
+  });
+}
+setupTabTracking();
 
 function leaveStatusLabel(status) {
   return status === 'validated' ? 'Validé' : status === 'rejected' ? 'Refusé' : 'À valider';

@@ -234,16 +234,6 @@ function toggleLog() {
   logPanel.classList.toggle('hidden', !open);
   logToggleBtn.textContent = open ? 'Masquer' : 'Afficher';
 }
-function renderTeamChart(target, values, showObjective = false) {
-  const max = Math.max(...values.map(x => Math.max(x.minutes, x.objective || 0)), 1);
-  target.innerHTML = values
-    .map(x => {
-      const pct = Math.max(3, Math.round((x.minutes / max) * 100));
-      const objectivePct = x.objective ? Math.min(100, Math.round((x.objective / max) * 100)) : 0;
-      return `<div class="team-chart-row"><div class="team-chart-head"><strong>${ownerEscape(x.name)}</strong><span>${fmtMin(x.minutes)}${showObjective ? ` <small class="chart-delta ${x.minutes >= x.objective ? 'positive' : 'negative'}">${fmtSignedMin(x.minutes - x.objective)}</small>` : ''}</span></div><div class="team-chart-track"><div class="team-chart-fill" style="width:${pct}%"></div>${showObjective ? `<i class="objective-marker" style="left:${objectivePct}%" title="Objectif ${fmtMin(x.objective)}"></i>` : ''}</div></div>`;
-    })
-    .join('');
-}
 function planningWeekBounds(ref = completionCursor) {
   const start = startOfWeek(ref),
     end = endOfWeek(ref);
@@ -689,26 +679,52 @@ function generateMonthlyPDF() {
   setTimeout(() => window.print(), 80);
 }
 
+// Heures prévues de la semaine jusqu'à aujourd'hui : contrat ÷ 5 par jour prévu
+// déjà passé (aujourd'hui compte seulement si la journée est terminée).
+function expectedWeekMinutesToDate(empId, weekStart, today = iso()) {
+  const perDay = employeeSettings(empId).weeklyObjectiveMinutes / 5;
+  let days = 0;
+  for (const date of listDates(weekStart, dateObjFromIso(today))) {
+    if (!isPlannedWorkingDay(empId, date) || isOnValidatedLeave(empId, date)) continue;
+    if (date === today && dayInfoFor(empId, date).status !== 'complete') continue;
+    days++;
+  }
+  return Math.round(Math.min(days, 5) * perDay);
+}
+function teamRow(e, ws, we, ms, me) {
+  const week = totalFor(e.id, ws, we),
+    month = totalFor(e.id, ms, me),
+    s = employeeSettings(e.id),
+    objective = s.weeklyObjectiveMinutes,
+    expected = expectedWeekMinutesToDate(e.id, ws),
+    gap = week - expected,
+    pendingV = pendingValidationCount(e.id),
+    thresholdReached = s.overtimeThresholdMinutes > 0 && week >= s.overtimeThresholdMinutes,
+    pct = objective ? Math.min(100, Math.round((week / objective) * 100)) : 0,
+    expectedPct = objective ? Math.min(100, Math.round((expected / objective) * 100)) : 0,
+    today = iso(),
+    c = compteTempsBalance(e.id, today),
+    since = shortDate(compteTempsPeriodStart(today)),
+    gapClass = gap >= 0 ? 'text-positive' : gap <= -60 ? 'text-warning' : 'text-muted';
+  const badge = pendingV
+    ? `<span class="status warn">${pendingV} à valider</span>`
+    : '<span class="status ok">À jour</span>';
+  return `<div class="team-row" role="button" tabindex="0" data-week-employee="${e.id}" aria-haspopup="dialog" aria-controls="employeeWeekModal" aria-label="Voir la semaine de ${ownerEscape(e.name)}">
+<div class="team-who"><strong class="team-name">${ownerEscape(e.name)}</strong>${badge}</div>
+<div class="team-week"><div class="team-figure"><span class="team-label">Semaine</span><strong>${fmtMin(week)}</strong><span class="team-of">/ ${fmtMin(objective)}</span>${thresholdReached ? '<span class="kpi-threshold-note">Seuil atteint</span>' : ''}</div>
+<div class="team-progress" aria-hidden="true"><i style="width:${pct}%"></i>${expectedPct ? `<b style="left:${expectedPct}%"></b>` : ''}</div>
+<div class="team-gap">Prévu à ce jour ${fmtMin(expected)} · écart <strong class="${gapClass}">${fmtSignedMin(gap)}</strong></div></div>
+<div class="team-stat"><span class="team-label">Mois</span><strong>${fmtMin(month)}</strong></div>
+<div class="team-stat kpi-compte-temps" title="Depuis le ${since} : ${compteTempsDetail(c)}"><span class="team-label">Compte temps<small>depuis le ${since}</small></span><strong class="${compteTempsClass(c.net)}">${fmtSignedMin(c.net)}</strong></div>
+<span class="team-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span></div>`;
+}
 function renderOwner() {
   const [ws, we] = weekBounds(),
     [ms, me] = monthBounds();
-  const weekValues = EMPLOYEES.map(e => ({
-      name: e.name,
-      minutes: totalFor(e.id, ws, we),
-      objective: employeeSettings(e.id).weeklyObjectiveMinutes
-    })),
-    monthValues = EMPLOYEES.map(e => ({ name: e.name, minutes: totalFor(e.id, ms, me) }));
-  cards.innerHTML = EMPLOYEES.map(e => {
-    const week = totalFor(e.id, ws, we),
-      month = totalFor(e.id, ms, me),
-      s = employeeSettings(e.id),
-      pendingV = pendingValidationCount(e.id),
-      thresholdReached = s.overtimeThresholdMinutes > 0 && week >= s.overtimeThresholdMinutes;
-    const badges = `<div class="kpi-badges">${pendingV ? `<span class="status warn">${pendingV} à valider</span>` : '<span class="status ok">À jour</span>'}</div>`;
-    return `<div class="card kpi employee-summary-card" role="button" tabindex="0" data-week-employee="${e.id}" aria-haspopup="dialog" aria-controls="employeeWeekModal" aria-label="Voir la semaine de ${ownerEscape(e.name)}"><div class="row"><div class="h3">${ownerEscape(e.name)}</div>${badges}</div><div class="stat-list"><div class="stat-line kpi-week-line"><span class="subtle">Semaine</span><div class="kpi-week-value"><strong>${fmtMin(week)}</strong>${thresholdReached ? '<span class="kpi-threshold-note">Seuil atteint</span>' : ''}</div></div><div class="stat-line"><span class="subtle">Prévu / semaine</span><strong>${fmtMin(s.weeklyObjectiveMinutes)}</strong></div><div class="stat-line"><span class="subtle">Écart</span><strong class="${week >= s.weeklyObjectiveMinutes ? 'text-positive' : 'text-muted'}">${fmtSignedMin(week - s.weeklyObjectiveMinutes)}</strong></div><div class="stat-line"><span class="subtle">Mois</span><strong>${fmtMin(month)}</strong></div></div><span class="employee-summary-link" aria-hidden="true">Voir la semaine <span>→</span></span></div>`;
-  }).join('');
-  renderTeamChart(weekTeamChart, weekValues, true);
-  renderTeamChart(monthTeamChart, monthValues, false);
+  if (typeof ownerToday !== 'undefined' && ownerToday) ownerToday.textContent = frDate(iso());
+  if (typeof teamPeriod !== 'undefined' && teamPeriod)
+    teamPeriod.textContent = `Semaine du ${shortDate(iso(ws))} au ${shortDate(iso(we))} · mois de ${new Intl.DateTimeFormat('fr-FR', { month: 'long' }).format(ms)}`;
+  cards.innerHTML = EMPLOYEES.map(e => teamRow(e, ws, we, ms, me)).join('');
   planningMonthBtn?.classList.toggle('active-chip', planningView === 'month');
   planningWeekBtn?.classList.toggle('active-chip', planningView === 'week');
   syncPlanningSelectionUi();
@@ -737,22 +753,24 @@ function renderOwner() {
     ? `${validations.length} à valider`
     : 'Tout est validé';
   validationBadge.className = 'status ' + (validations.length ? 'warn' : 'ok');
-  validationList.innerHTML = validations.length
-    ? validations
-        .map(x => {
-          const emp = EMPLOYEES.find(e => e.id === x.employeeId),
-            employerNames = [
-              ...new Set(
-                segmentsFor(x.employeeId, x.date)
-                  .map(s => s.employerName)
-                  .filter(Boolean)
-              )
-            ],
-            employerLine =
-              x.status === 'off'
-                ? ''
-                : `<div class="subtle">${employerNames.length > 1 ? 'Employeurs' : 'Employeur'} · ${employerNames.length ? employerNames.map(ownerEscape).join(' · ') : 'Non renseigné'}</div>`;
-          return `<div class="validation-row"><div><strong>${ownerEscape(emp?.name || x.employeeId)}</strong><div class="subtle">${frDate(x.date)} · ${x.status === 'off' ? 'Non travaillé' : `${x.arrival} – ${x.departure} · ${fmtMin(workMinutesForDay(x.employeeId, x.date))}`}</div>${employerLine}</div><div class="toolbar-actions"><button class="btn btn-green btn-small" onclick="validateAndRefresh('${x.employeeId}','${x.date}')">Valider</button><button class="btn btn-outline btn-small" onclick="openOwnerEdit('${x.employeeId}','${x.date}')">Modifier</button></div></div>`;
+  const groups = EMPLOYEES.map(emp => ({
+    emp,
+    days: validations.filter(x => x.employeeId === emp.id)
+  })).filter(g => g.days.length);
+  validationList.innerHTML = groups.length
+    ? groups
+        .map(({ emp, days }) => {
+          const newest = days[0].date,
+            oldest = days[days.length - 1].date,
+            minutes = days.reduce(
+              (sum, x) => sum + (x.status === 'off' ? 0 : workMinutesForDay(x.employeeId, x.date)),
+              0
+            ),
+            range =
+              newest === oldest
+                ? frDate(newest)
+                : `du ${shortDate(oldest)} au ${shortDate(newest)}`;
+          return `<div class="validation-group"><div class="validation-group-main"><strong>${ownerEscape(emp.name)}</strong><div class="subtle">${days.length} journée${days.length > 1 ? 's' : ''} · ${range} · ${fmtMin(minutes)}</div></div><button class="btn btn-outline btn-small" type="button" data-validation-week="${emp.id}" data-validation-date="${newest}">${isOwnerReadOnly() ? 'Voir' : 'Vérifier et valider'}</button></div>`;
         })
         .join('')
     : '<div class="empty">Aucune journée en attente de validation.</div>';
@@ -770,12 +788,6 @@ function renderOwner() {
 
   renderV2Pilotage();
   if (typeof refreshEmployeeWeekIfOpen === 'function') refreshEmployeeWeekIfOpen();
-}
-async function validateAndRefresh(empId, date) {
-  await withOwnerSave(async () => {
-    await validateEntry(empId, date);
-    renderOwner();
-  });
 }
 function openOwnerAccountSettings() {
   ownerCurrentPin.value = '';
@@ -1588,25 +1600,10 @@ function buildEmployerEmployeePages(start, end, employerId) {
 function compteTempsDetail(c) {
   return `${c.report ? `report ${fmtSignedMin(c.report)} · ` : ''}+${fmtMin(c.acquis)} en plus${c.rtt ? ` · −${fmtMin(c.rtt)} de RTT` : ''}`;
 }
-function decorateOwnerCardsWithCompteTemps() {
-  const today = iso();
-  cards.querySelectorAll('[data-week-employee]').forEach(card => {
-    const empId = card.dataset.weekEmployee,
-      list = card.querySelector('.stat-list');
-    if (!list || list.querySelector('.kpi-compte-temps')) return;
-    const c = compteTempsBalance(empId, today),
-      since = shortDate(compteTempsPeriodStart(today));
-    list.insertAdjacentHTML(
-      'beforeend',
-      `<div class="stat-line kpi-compte-temps" title="Depuis le ${since} : ${compteTempsDetail(c)}"><span class="subtle">Compte temps<small>depuis le ${since}</small></span><strong class="${compteTempsClass(c.net)}">${fmtSignedMin(c.net)}</strong></div>`
-    );
-  });
-}
 function renderV2Pilotage() {
   applyOwnerAccess();
   renderEmployersV2();
   renderOwnerLeavesV2();
-  decorateOwnerCardsWithCompteTemps();
   renderExportControls();
 }
 
