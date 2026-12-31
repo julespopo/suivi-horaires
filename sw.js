@@ -1,17 +1,17 @@
-const CACHE = 'suivi-horaires-refonte-20261222';
+const CACHE = 'suivi-horaires-conges-20261231';
 const ASSETS = [
   './',
   './index.html',
   './employee.html',
   './pilotage.html',
   './confidentialite.html',
-  './styles/app.css?v=refonte-20261222',
+  './styles/app.css?v=conges-20261231',
   './config.js?v=2.0-alpha2.9',
-  './supabase/functions/shared/french-holidays.js?v=refonte-20261222',
-  './app.js?v=refonte-20261222',
-  './employee.js?v=refonte-20261222',
-  './pilotage.js?v=refonte-20261222',
-  './employee-week.js?v=refonte-20261222',
+  './supabase/functions/shared/french-holidays.js?v=conges-20261231',
+  './app.js?v=conges-20261231',
+  './employee.js?v=conges-20261231',
+  './pilotage.js?v=conges-20261231',
+  './employee-week.js?v=conges-20261231',
   './manifest-employee.json?v=2.0-alpha2.9',
   './manifest-pilotage.json?v=2.0-alpha2.9',
   './icons/icon.svg'

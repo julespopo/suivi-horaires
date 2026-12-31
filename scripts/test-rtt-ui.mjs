@@ -423,8 +423,8 @@ try {
   }, expectedCache);
   ok(
     'PWA : scripts et styles versionnés en cache',
-    cached.some(u => u.endsWith('app.js?v=refonte-20261222')) &&
-      cached.some(u => u.endsWith('employee.js?v=refonte-20261222')) &&
+    cached.some(u => u.endsWith('app.js?v=conges-20261231')) &&
+      cached.some(u => u.endsWith('employee.js?v=conges-20261231')) &&
       cached.some(u => u.endsWith(expectedStyle))
   );
   await pwaContext.setOffline(true);

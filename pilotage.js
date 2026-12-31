@@ -689,14 +689,16 @@ function generateMonthlyPDF() {
 }
 
 // Heures prévues d'une semaine, limitées à aujourd'hui si elle est en cours :
-// contrat ÷ 5 par jour prévu, rien pour un férié, un congé ou un RTT, la moitié
-// pour une demi-journée de RTT. Aujourd'hui ne compte qu'à hauteur des heures déjà
+// contrat ÷ 5 par jour prévu, rien pour un férié ou un RTT, la moitié pour une
+// demi-journée de RTT. Un congé payé est prévu pour les heures qu'il compte, même s'il
+// est à venir dans la semaine : il ne crée ni avance ni retard. Aujourd'hui ne compte qu'à hauteur des heures déjà
 // faites : une journée en cours (pause de midi) ne crée pas de retard.
 function expectedWeekMinutesToDate(empId, weekStart, today = iso()) {
   const perDay = Number(employeeSettings(empId).weeklyObjectiveMinutes || 0) / 5,
     [start, end] = weekBounds(weekStart);
   let expected = 0;
   for (const date of listDates(start, end)) {
+    expected += paidLeaveMinutesForDay(empId, date);
     if (date > today || !isPlannedWorkingDay(empId, date) || isOnValidatedLeave(empId, date))
       continue;
     const due = hasHalfDayRTT(empId, date) ? perDay / 2 : perDay;
@@ -1064,6 +1066,7 @@ function planningRow(emp, date) {
     info = dayInfoFor(emp.id, date),
     entry = info.entry,
     leave = leaveForDate(emp.id, date, 'validated'),
+    holiday = isFullDayLeave(leave) ? holidayOverLeave(emp.id, date) : '',
     segs = segmentsFor(emp.id, date),
     validation =
       entry?.validationStatus === 'validated'
@@ -1072,7 +1075,8 @@ function planningRow(emp, date) {
           ? 'À valider'
           : '—';
   let detail = 'Aucune saisie';
-  if (isFullDayLeave(leave))
+  if (holiday) detail = `Férié · ${holiday}`;
+  else if (isFullDayLeave(leave))
     detail = `${leaveLabel(leave)} validé · ${shortDate(leave.startDate)} → ${shortDate(leave.endDate)}`;
   else if (entry?.status === 'off') detail = 'Non travaillé déclaré';
   else if (segs.length)
@@ -1083,7 +1087,7 @@ function planningRow(emp, date) {
     detail = `${entry.arrival} – ${entry.departure} · ${fmtMin(info.minutes)}`;
   else if (entry) detail = 'Saisie incomplète';
   if (leave && !isFullDayLeave(leave)) detail = `${leaveLabel(leave)} validé · ${detail}`;
-  return `<div class="planning-row ${leave ? 'is-leave' : ''}"><div class="planning-person"><strong>${ownerEscape(emp.name)}</strong><span class="subtle">${ownerEscape(detail)} · ${validation}</span></div><label class="planning-check"><input type="checkbox" data-plan-emp="${emp.id}" ${working ? 'checked' : ''}> Travaillé</label><div class="planning-actions">${entry && entry.arrival && entry.departure && entry.validationStatus !== 'validated' && !isFullDayLeave(leave) ? `<button class="btn btn-green btn-small" onclick="validateFromPlanning('${emp.id}','${date}')">Valider</button>` : ''}${!isFullDayLeave(leave) ? `<button class="btn btn-outline btn-small" onclick="openOwnerEdit('${emp.id}','${date}')">Modifier</button>` : ''}</div></div>`;
+  return `<div class="planning-row ${leave && !holiday ? 'is-leave' : ''}"><div class="planning-person"><strong>${ownerEscape(emp.name)}</strong><span class="subtle">${ownerEscape(detail)} · ${validation}</span></div><label class="planning-check"><input type="checkbox" data-plan-emp="${emp.id}" ${working ? 'checked' : ''}> Travaillé</label><div class="planning-actions">${entry && entry.arrival && entry.departure && entry.validationStatus !== 'validated' && !isFullDayLeave(leave) ? `<button class="btn btn-green btn-small" onclick="validateFromPlanning('${emp.id}','${date}')">Valider</button>` : ''}${!isFullDayLeave(leave) ? `<button class="btn btn-outline btn-small" onclick="openOwnerEdit('${emp.id}','${date}')">Modifier</button>` : ''}</div></div>`;
 }
 
 let ownerSegmentsDraft = [],
@@ -1370,7 +1374,9 @@ function compteTempsClass(minutes) {
   return minutes > 0 ? 'text-positive' : minutes < 0 ? 'text-warning' : 'text-muted';
 }
 // Minutes par employeur sur une journée : la pause est répartie au prorata des créneaux.
+// Un congé payé compte dans le total du salarié mais n'est imputé à aucun employeur.
 function employerMinutesForDay(empId, date) {
+  if (isOnValidatedLeave(empId, date)) return [];
   const total = workMinutesForDay(empId, date);
   if (!total) return [];
   const segs = segmentsFor(empId, date);
@@ -1417,6 +1423,7 @@ function buildTeamRecap(start, end, employees) {
   const rowsData = employees.map(emp => ({
     emp,
     byEmployer: employerTotalsFor(emp.id, start, end),
+    paidLeave: paidLeaveTotalFor(emp.id, start, end),
     total: totalFor(emp.id, start, end),
     month: compteTempsMonth(emp.id, start.getFullYear(), start.getMonth()),
     balance: compteTempsBalance(emp.id, monthEndIso),
@@ -1439,13 +1446,15 @@ function buildTeamRecap(start, end, employees) {
   );
   const usualThreshold = [...thresholdCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
   const cell = m => (m ? fmtMin(m) : '—');
+  const paidLeave = sum(r => r.paidLeave);
+  const paidLeaveCell = m => (paidLeave ? `<td class="print-number-cell">${cell(m)}</td>` : '');
   const body = rowsData
     .map(
       r =>
-        `<tr><td><strong>${ownerEscape(r.emp.name)}</strong>${r.threshold !== usualThreshold ? `<div class="print-team-sub">contrat ${r.threshold ? fmtMin(r.threshold) : 'non défini'} / sem.</div>` : ''}</td>${cols.map(([id]) => `<td class="print-number-cell">${cell(r.byEmployer.get(id)?.minutes || 0)}</td>`).join('')}<td class="print-number-cell"><strong>${fmtMin(r.total)}</strong></td><td class="print-number-cell">${fmtSignedMin(r.month.net)}<div class="print-team-sub">${compteTempsDetail(r.month)}</div></td><td class="print-number-cell"><strong>${fmtSignedMin(r.balance.net)}</strong></td></tr>`
+        `<tr><td><strong>${ownerEscape(r.emp.name)}</strong>${r.threshold !== usualThreshold ? `<div class="print-team-sub">contrat ${r.threshold ? fmtMin(r.threshold) : 'non défini'} / sem.</div>` : ''}</td>${cols.map(([id]) => `<td class="print-number-cell">${cell(r.byEmployer.get(id)?.minutes || 0)}</td>`).join('')}${paidLeaveCell(r.paidLeave)}<td class="print-number-cell"><strong>${fmtMin(r.total)}</strong></td><td class="print-number-cell">${fmtSignedMin(r.month.net)}<div class="print-team-sub">${compteTempsDetail(r.month)}</div></td><td class="print-number-cell"><strong>${fmtSignedMin(r.balance.net)}</strong></td></tr>`
     )
     .join('');
-  const foot = `<tr class="print-team-total"><td>Total équipe</td>${cols.map(([id]) => `<td class="print-number-cell">${cell(sum(r => r.byEmployer.get(id)?.minutes || 0))}</td>`).join('')}<td class="print-number-cell">${fmtMin(sum(r => r.total))}</td><td class="print-number-cell">${fmtSignedMin(sum(r => r.month.net))}</td><td class="print-number-cell">${fmtSignedMin(sum(r => r.balance.net))}</td></tr>`;
+  const foot = `<tr class="print-team-total"><td>Total équipe</td>${cols.map(([id]) => `<td class="print-number-cell">${cell(sum(r => r.byEmployer.get(id)?.minutes || 0))}</td>`).join('')}${paidLeaveCell(paidLeave)}<td class="print-number-cell">${fmtMin(sum(r => r.total))}</td><td class="print-number-cell">${fmtSignedMin(sum(r => r.month.net))}</td><td class="print-number-cell">${fmtSignedMin(sum(r => r.balance.net))}</td></tr>`;
   const generatedAt = new Intl.DateTimeFormat('fr-FR', {
     day: '2-digit',
     month: '2-digit',
@@ -1457,11 +1466,11 @@ function buildTeamRecap(start, end, employees) {
       <div class="print-generated">Édité le ${generatedAt}</div>
     </header>
     <table class="print-team-table">
-      <thead><tr><th>Salarié</th>${cols.map(([, name]) => `<th>${ownerEscape(name)}</th>`).join('')}<th>Total du mois</th><th>Compte temps du mois</th><th>Compte temps au ${shortDate(monthEndIso)}</th></tr></thead>
-      <tbody>${body || `<tr><td colspan="${cols.length + 4}" class="print-empty">Aucun salarié.</td></tr>`}</tbody>
+      <thead><tr><th>Salarié</th>${cols.map(([, name]) => `<th>${ownerEscape(name)}</th>`).join('')}${paidLeave ? '<th>Congés payés</th>' : ''}<th>Total du mois</th><th>Compte temps du mois</th><th>Compte temps au ${shortDate(monthEndIso)}</th></tr></thead>
+      <tbody>${body || `<tr><td colspan="${cols.length + (paidLeave ? 5 : 4)}" class="print-empty">Aucun salarié.</td></tr>`}</tbody>
       <tfoot>${foot}</tfoot>
     </table>
-    <div class="print-team-note">Compte temps : heures au-delà du contrat chaque semaine (semaine rattachée au mois de son jeudi), moins les RTT validés (journée = contrat ÷ 5). Remise à zéro chaque 1er mai.</div>
+    <div class="print-team-note">Compte temps : heures au-delà du contrat chaque semaine (semaine rattachée au mois de son jeudi), moins les RTT validés (journée = contrat ÷ 5). Remise à zéro chaque 1er mai.${paidLeave ? ' Congés payés : comptés contrat ÷ 5 par jour, du lundi au vendredi, hors jours fériés.' : ''}</div>
   </article>`;
 }
 // Une page par employeur : heures de chaque salarié pour cet employeur, semaine par semaine.
@@ -1692,10 +1701,15 @@ function buildPrintReport(monthValue, target = 'all') {
           x.validationStatus === 'pending'
       ).length;
       const settings = employeeSettings(emp.id);
-      const weekTotals = new Map();
+      const weekTotals = new Map(),
+        weekPaidLeave = new Map();
       dates.forEach(date => {
         const meta = weekMeta(date);
         weekTotals.set(meta.key, (weekTotals.get(meta.key) || 0) + workMinutesForDay(emp.id, date));
+        weekPaidLeave.set(
+          meta.key,
+          (weekPaidLeave.get(meta.key) || 0) + paidLeaveMinutesForDay(emp.id, date)
+        );
       });
       const visibleDates = dates.filter(date => {
         const entry = d.entries.find(x => x.employeeId === emp.id && x.date === date);
@@ -1708,15 +1722,18 @@ function buildPrintReport(monthValue, target = 'all') {
       const rows = visibleDates
         .map((date, index) => {
           const entry = d.entries.find(x => x.employeeId === emp.id && x.date === date);
-          const leave = leaveForDate(emp.id, date, 'validated');
+          const holiday = holidayOverLeave(emp.id, date);
+          // Le férié l'emporte : la journée n'est ni affichée ni comptée comme un congé.
+          const leave = holiday ? null : leaveForDate(emp.id, date, 'validated');
           const planned = isPlannedWorkingDay(emp.id, date);
           const segs = segmentsFor(emp.id, date);
 
           const info = dayInfoFor(emp.id, date);
           const complete = ['complete', 'off', 'leave'].includes(info.status);
           const total =
-            isFullDayLeave(leave) || entry?.status === 'off' ? 0 : workMinutesForDay(emp.id, date);
-          const worked = segs.length > 0 || entry?.status === 'worked' || total > 0;
+            entry?.status === 'off' && !isFullDayLeave(leave) ? 0 : workMinutesForDay(emp.id, date);
+          const worked =
+            segs.length > 0 || entry?.status === 'worked' || (total > 0 && !isFullDayLeave(leave));
           const incomplete = planned && !complete;
           if (worked) workedDays++;
           if (leave) leaveDays += isFullDayLeave(leave) ? 1 : 0.5;
@@ -1727,6 +1744,9 @@ function buildPrintReport(monthValue, target = 'all') {
           if (leave) {
             status = leaveLabel(leave);
             statusClass = 'print-status-leave';
+          } else if (holiday && !worked) {
+            status = 'Férié';
+            statusClass = 'print-status-off';
           } else if (entry?.status === 'off') {
             status = 'Non travaillé';
             statusClass = 'print-status-off';
@@ -1745,6 +1765,8 @@ function buildPrintReport(monthValue, target = 'all') {
           if (isFullDayLeave(leave)) {
             const note = cleanPdfNote(leave.note);
             detail = note ? ownerEscape(note) : '—';
+          } else if (holiday && !worked) {
+            detail = ownerEscape(holiday);
           } else if (segs.length) {
             detail = segs
               .map(
@@ -1768,7 +1790,7 @@ function buildPrintReport(monthValue, target = 'all') {
             worked && !isFullDayLeave(leave) && entry?.status !== 'off' && complete
               ? fmtDurationMinutes(Number(entry?.pause || 0))
               : '—';
-          const displayTotal = incomplete ? '—' : fmtMin(total);
+          const displayTotal = incomplete || (holiday && !worked) ? '—' : fmtMin(total);
           const validation = isFullDayLeave(leave)
             ? 'Validé'
             : entry?.validationStatus === 'validated'
@@ -1785,12 +1807,13 @@ function buildPrintReport(monthValue, target = 'all') {
           if (closesWeek) {
             const label = weekLabel(meta);
             const totalWeek = weekTotals.get(meta.key) || 0;
+            const leaveWeek = weekPaidLeave.get(meta.key) || 0;
             const weekThursday = compteTempsWeekThursday(meta.start);
             const weekExcess =
               weekThursday >= monthStartIso && weekThursday <= monthEndIso
                 ? weekExcessMinutes(emp.id, meta.start)
                 : 0;
-            weekRow = `<tr class="print-week-total"><td colspan="6"><div><span>${label.text}</span><strong>${fmtMin(totalWeek)} travaillées</strong>${weekExcess ? `<span class="print-week-overtime">+${fmtMin(weekExcess)} au compte temps</span>` : ''}</div></td></tr>`;
+            weekRow = `<tr class="print-week-total"><td colspan="6"><div><span>${label.text}</span><strong>${fmtMin(totalWeek)} ${leaveWeek ? `dont ${fmtMin(leaveWeek)} de congés payés` : 'travaillées'}</strong>${weekExcess ? `<span class="print-week-overtime">+${fmtMin(weekExcess)} au compte temps</span>` : ''}</div></td></tr>`;
           }
 
           return `<tr class="print-day-row ${statusClass}">
@@ -1805,6 +1828,7 @@ function buildPrintReport(monthValue, target = 'all') {
         .join('');
 
       const total = totalFor(emp.id, start, end);
+      const paidLeave = paidLeaveTotalFor(emp.id, start, end);
       const compteMois = compteTempsMonth(emp.id, start.getFullYear(), start.getMonth());
       const compteSolde = compteTempsBalance(emp.id, monthEndIso);
       const employerLine = [...employerTotalsFor(emp.id, start, end).values()]
@@ -1822,7 +1846,7 @@ function buildPrintReport(monthValue, target = 'all') {
         <div class="print-generated">Édité le ${generatedAt}</div>
       </header>
       <section class="print-summary">
-        <div><span>Heures du mois</span><strong>${fmtMin(total)}</strong></div>
+        <div><span>Heures du mois</span><strong>${fmtMin(total)}</strong>${paidLeave ? `<small>dont ${fmtMin(paidLeave)} de congés payés</small>` : ''}</div>
         <div><span>Jours travaillés</span><strong>${workedDays}</strong></div>
         <div><span>Jours de congé / RTT</span><strong>${leaveDays}</strong></div>
         <div class="${incompleteDays ? 'print-summary-alert' : ''}"><span>À compléter</span><strong>${incompleteDays}</strong></div>

@@ -119,13 +119,16 @@ function employeeWeekDayHtml(employeeId, date) {
     segments = segmentsFor(employeeId, date);
   const leave = leaveForDate(employeeId, date),
     fullLeave = isFullDayLeave(leave),
+    holiday = fullLeave ? holidayOverLeave(employeeId, date) : '',
     beforeStart = isBeforeAppStart(date);
   const open = segments.some(s => !s.end),
     future = isFuture(date);
   let label = beforeStart
     ? 'Hors période'
     : fullLeave
-      ? leaveLabel(leave)
+      ? holiday
+        ? `Férié · ${holiday}`
+        : leaveLabel(leave)
       : entry?.status === 'off'
         ? 'Non travaillé'
         : entry?.validationStatus === 'validated'
@@ -161,7 +164,7 @@ function employeeWeekDayHtml(employeeId, date) {
   const meta = [];
   if (!beforeStart && !fullLeave && entry?.status !== 'off' && (segments.length || entry?.arrival))
     meta.push(`Pause : ${fmtMin(entry?.pause || 0)}`);
-  if (leave && !beforeStart) {
+  if (leave && !holiday && !beforeStart) {
     meta.push(ownerEscape(leaveLabel(leave)));
     if (leave.note) meta.push(ownerEscape(leave.note));
   }
@@ -174,7 +177,9 @@ function employeeWeekDayHtml(employeeId, date) {
       ? `<button class="btn btn-outline btn-small" type="button" data-week-edit="${date}" ${employeeWeekBusy ? 'disabled' : ''}>${info.status === 'empty' || info.status === 'incomplete' ? 'Compléter' : 'Modifier'}</button>`
       : '';
   const total =
-    beforeStart || fullLeave || entry?.status === 'off' ? 0 : workMinutesForDay(employeeId, date);
+    beforeStart || (!fullLeave && entry?.status === 'off')
+      ? 0
+      : workMinutesForDay(employeeId, date);
   return `<article class="employee-week-day ${beforeStart ? 'before-start' : ''}" data-week-date="${date}">
     <div class="employee-week-day-head"><strong>${ownerEscape(shortWeekday(date))} ${shortDate(date)}</strong><strong class="employee-week-duration">${open ? 'En cours' : fmtMin(total)}</strong></div>
     ${details}${meta.length ? `<div class="subtle employee-week-day-meta">${meta.join(' · ')}</div>` : ''}
@@ -193,14 +198,15 @@ function renderEmployeeWeek() {
   const { start, end, dates } = employeeWeekBounds(employeeWeekState.startDate);
   const pending = employeeWeekPendingDates(employee.id, dates),
     total = totalFor(employee.id, start, end),
+    paidLeave = paidLeaveTotalFor(employee.id, start, end),
     objective = employeeSettings(employee.id).weeklyObjectiveMinutes;
   employeeWeekElements.Title.textContent = employee.name;
   employeeWeekElements.Period.textContent = `Du ${shortDate(iso(start))} au ${shortDate(iso(end))}/${end.getFullYear()}`;
-  // Même calcul que sur l'accueil : jours déjà passés, sans fériés, congés ni RTT.
+  // Même calcul que sur l'accueil : jours déjà passés et congés payés, sans fériés ni RTT.
   const inProgress = iso(end) >= iso(),
     reference = expectedWeekMinutesToDate(employee.id, start),
     expectedLabel = inProgress ? 'Prévu à ce jour' : 'Prévu';
-  employeeWeekElements.Summary.innerHTML = `<div><span>Heures saisies</span><strong>${fmtMin(total)}</strong></div><div><span>${expectedLabel}</span><strong>${fmtMin(reference)}</strong><small>sur ${fmtMin(objective)}</small></div><div><span>Écart</span><strong class="${total >= reference ? 'text-positive' : 'text-muted'}">${fmtSignedMin(total - reference)}</strong></div>`;
+  employeeWeekElements.Summary.innerHTML = `<div><span>${paidLeave ? 'Heures comptées' : 'Heures saisies'}</span><strong>${fmtMin(total)}</strong>${paidLeave ? `<small>dont ${fmtMin(paidLeave)} de congé</small>` : ''}</div><div><span>${expectedLabel}</span><strong>${fmtMin(reference)}</strong><small>sur ${fmtMin(objective)}</small></div><div><span>Écart</span><strong class="${total >= reference ? 'text-positive' : 'text-muted'}">${fmtSignedMin(total - reference)}</strong></div>`;
   employeeWeekElements.Pending.textContent = pending.length
     ? `${pending.length} journée${pending.length > 1 ? 's' : ''} à valider`
     : 'Aucune journée à valider';

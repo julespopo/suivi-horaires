@@ -1236,7 +1236,7 @@ function grossSegmentsMinutes(segments = []) {
   return segments.reduce((sum, s) => sum + timeSpanMinutes(s.start, s.end), 0);
 }
 
-// A half-day RTT ends/starts at 13:00. Leave never creates worked minutes.
+// A half-day RTT ends/starts at 13:00. RTT never creates worked minutes.
 function hasHalfDayRTT(empId, date) {
   const l = leaveForDate(empId, date);
   return !!l && !isFullDayLeave(l);
@@ -1279,6 +1279,26 @@ function leaveForDate(empId, date, status = 'validated') {
 function isOnValidatedLeave(empId, date) {
   return isFullDayLeave(leaveForDate(empId, date, 'validated'));
 }
+// Un jour férié l'emporte sur le congé ou le RTT posé autour de lui, sauf si le
+// Pilotage a prévu ce férié comme travaillé.
+function holidayOverLeave(empId, date) {
+  return leaveForDate(empId, date) && !isPlannedWorkingDay(empId, date)
+    ? publicHolidayName(date)
+    : '';
+}
+// Un jour de congé payé vaut contrat ÷ 5 (41 h → 8h12), du lundi au vendredi hors
+// fériés : 5 jours posés font une semaine de contrat. Un RTT ne vaut aucune heure ici,
+// il est déduit du compte temps.
+function paidLeaveMinutesForDay(empId, date) {
+  if (leaveForDate(empId, date)?.type !== 'paid_leave' || holidayOverLeave(empId, date)) return 0;
+  const day = dateObjFromIso(date).getDay();
+  if (day === 0 || day === 6) return 0;
+  const s = employeeSettings(empId);
+  return Math.round(Number(s.overtimeThresholdMinutes || s.weeklyObjectiveMinutes || 0) / 5);
+}
+function paidLeaveTotalFor(empId, start, end) {
+  return listDates(start, end).reduce((sum, date) => sum + paidLeaveMinutesForDay(empId, date), 0);
+}
 function timeSpanMinutes(start, end) {
   if (!start || !end) return 0;
   const a = timeToMinutes(start),
@@ -1299,8 +1319,9 @@ function segmentMinutesForDay(empId, date, { includeOpen = false } = {}) {
   const pause = Number(entry?.pause || 0);
   return Math.max(0, gross - pause);
 }
+// Heures comptées pour la journée : travail saisi, ou congé payé.
 function workMinutesForDay(empId, date, { includeOpen = false } = {}) {
-  if (isOnValidatedLeave(empId, date)) return 0;
+  if (isOnValidatedLeave(empId, date)) return paidLeaveMinutesForDay(empId, date);
   const entry = entryFor(empId, date, false);
   if (entry?.status === 'off') return 0;
   const v2 = segmentMinutesForDay(empId, date, { includeOpen });
@@ -1426,8 +1447,17 @@ function dayInfoFor(empId, date) {
   const entry = APP_DATA.entries.find(x => x.employeeId === empId && x.date === date);
   const planned = isPlannedWorkingDay(empId, date);
   const leave = leaveForDate(empId, date, 'validated');
-  if (isFullDayLeave(leave))
-    return { entry, status: 'leave', minutes: 0, label: leaveLabel(leave), leave };
+  if (isFullDayLeave(leave)) {
+    const holiday = holidayOverLeave(empId, date);
+    if (holiday) return { entry, status: 'scheduled-off', minutes: 0, label: holiday };
+    return {
+      entry,
+      status: 'leave',
+      minutes: paidLeaveMinutesForDay(empId, date),
+      label: leaveLabel(leave),
+      leave
+    };
+  }
   if (entry?.status === 'off') return { entry, status: 'off', minutes: 0, label: 'Non travaillé' };
   const segs = segmentsFor(empId, date);
   if (segs.length) {

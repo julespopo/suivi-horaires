@@ -112,6 +112,12 @@ Chaque journée peut être corrigée avec l’éditeur existant ou validée indi
 
 Les validations réutilisent `api_owner_validate_entry` et ses contrôles de session. Aucun changement de schéma n’est nécessaire. Le test navigateur `scripts/test-employee-week.mjs` utilise exclusivement des données fictives et bloque les accès externes.
 
+## Congés payés et jours fériés
+
+- Un jour de congé payé validé compte pour contrat ÷ 5 (8h12 pour 41 h), du lundi au vendredi. Ces heures entrent dans les totaux et le compte temps, mais ne sont imputées à aucun employeur.
+- Un jour férié l’emporte sur le congé ou le RTT posé autour de lui : il s’affiche « Férié » et ne compte ni comme congé, ni en heures. Si le Pilotage a prévu ce férié comme travaillé, c’est le congé qui compte.
+- Un RTT ne compte aucune heure ; il est déduit du compte temps.
+
 ## Développement
 
 La branche `main` doit rester utilisable.

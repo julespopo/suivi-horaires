@@ -246,7 +246,9 @@ function renderToday() {
   todayWorkStatusControl.classList.toggle('pending-sync', pendingDay);
   const complete = segs.length > 0 && !open;
   dayStatus.textContent = leave
-    ? 'Congé'
+    ? holidayOverLeave(emp.id, date)
+      ? `Férié · ${publicHolidayName(date)}`
+      : leaveLabel(leave)
     : pendingDay && off
       ? 'Non travaillé, à synchroniser'
       : pendingDay && !off
@@ -786,8 +788,7 @@ function renderHistory() {
   const p = historyPeriod();
   historyPeriodLabel.textContent = p.label;
   const infos = p.dates.map(date => ({ date, ...dayInfoFor(emp.id, date) })),
-    worked = infos.filter(x => x.status === 'complete' || x.status === 'incomplete'),
-    total = worked.reduce((s, x) => s + x.minutes, 0),
+    total = infos.reduce((s, x) => s + x.minutes, 0),
     completeInfos = infos.filter(x => x.status === 'complete'),
     complete = completeInfos.length,
     avg = complete ? Math.round(completeInfos.reduce((s, x) => s + x.minutes, 0) / complete) : 0;
@@ -825,7 +826,7 @@ function calendarCard(x, weekMode) {
       .filter(Boolean)
       .join(' '),
     segs = before ? [] : segmentsFor(emp.id, x.date);
-  let meta = x.label;
+  let meta = x.status === 'leave' && x.minutes ? fmtMin(x.minutes) : x.label;
   if (segs.length) meta = segs.map(s => `${s.employerName} ${s.start}–${s.end || '…'}`).join(' · ');
   const partialLeave = leaveForDate(emp.id, x.date);
   if (partialLeave && !isFullDayLeave(partialLeave)) meta = leaveLabel(partialLeave) + ' · ' + meta;
@@ -1005,10 +1006,11 @@ function renderCompactHistory() {
       .map(date => {
         const info = dayInfoFor(emp.id, date),
           leave = leaveForDate(emp.id, date),
+          holiday = isFullDayLeave(leave) ? holidayOverLeave(emp.id, date) : '',
           segs = segmentsFor(emp.id, date);
         const label = [
-          leave ? leaveLabel(leave) : '',
-          info.minutes ? fmtMin(info.minutes) : info.label
+          holiday ? 'Férié' : leave ? leaveLabel(leave) : '',
+          info.minutes ? fmtMin(info.minutes) : info.status === 'leave' ? '' : info.label
         ]
           .filter(Boolean)
           .join(' · ');
@@ -1019,7 +1021,7 @@ function renderCompactHistory() {
           : info.entry?.arrival || info.entry?.departure
             ? `${info.entry.arrival || '—'} → ${info.entry.departure || '—'}`
             : '';
-        return `<details class="history-day"><summary>${shortWeekday(date)} ${shortDate(date)}<span class="history-day-value">${escapeHtml(label)}</span></summary><div class="section">${detail}${leave?.note ? `<div>${escapeHtml(leave.note)}</div>` : ''}<div class="subtle">${info.entry?.validationStatus === 'validated' ? 'Validé' : info.entry?.validationStatus === 'pending' ? 'À valider' : ''} · Pause : ${fmtDurationMinutes(Number(info.entry?.pause || 0))}${info.entry?.comment ? ' · ' + escapeHtml(info.entry.comment) : ''}</div>${!isFullDayLeave(leave) ? `<button class="btn btn-outline btn-small" onclick="openDay('${date}','edit')">Corriger la journée</button>` : ''}</div></details>`;
+        return `<details class="history-day"><summary>${shortWeekday(date)} ${shortDate(date)}<span class="history-day-value">${escapeHtml(label)}</span></summary><div class="section">${detail}${leave?.note && !holiday ? `<div>${escapeHtml(leave.note)}</div>` : ''}<div class="subtle">${info.entry?.validationStatus === 'validated' ? 'Validé' : info.entry?.validationStatus === 'pending' ? 'À valider' : ''} · Pause : ${fmtDurationMinutes(Number(info.entry?.pause || 0))}${info.entry?.comment ? ' · ' + escapeHtml(info.entry.comment) : ''}</div>${!isFullDayLeave(leave) ? `<button class="btn btn-outline btn-small" onclick="openDay('${date}','edit')">Corriger la journée</button>` : ''}</div></details>`;
       })
       .join('') || '<div class="empty">Aucune journée.</div>';
   document.getElementById('compactHistoryRange').textContent = dates.length

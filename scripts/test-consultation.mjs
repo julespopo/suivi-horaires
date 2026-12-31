@@ -248,7 +248,7 @@ try {
     complete: 2460,
     ferie: 1968,
     ferieTravaille: 2460,
-    conge: 1968,
+    conge: 2460,
     demiRtt: 2214,
     samediPrevu: 2460,
     midi: 270,
