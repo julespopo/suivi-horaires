@@ -201,6 +201,24 @@ try {
   assert.match(dec.text, /32h48 dont 32h48 de congés payés/);
   ok('Fiche : 4 congés à 8h12, comptés dans les heures, pas dans les jours travaillés');
 
+  // Deux semaines posées du lundi 11 au samedi 23 janvier : 12 jours, sans le dimanche.
+  await page.evaluate(() =>
+    V2_DATA.leaves.push({
+      id: '6',
+      employeeId: 'c',
+      type: 'paid_leave',
+      startDate: '2027-01-11',
+      endDate: '2027-01-23',
+      status: 'validated'
+    })
+  );
+  const two = await sheet('2027-01', 'c');
+  assert.match(two.text, /Heures du mois82h00/);
+  assert.match(two.text, /Jours de congé \/ RTT12/);
+  assert.ok(two.rows.some(x => x[0].includes('16/01') && x[1] === 'Congé'));
+  assert.ok(!two.rows.some(x => x[0].includes('17/01')));
+  ok('Jours de congé comptés du lundi au samedi : le samedi compte, pas le dimanche');
+
   await sheet('2026-12', 'all');
   const table = await page.$$eval('#printReport .print-team-recap tr', trs =>
     trs.map(tr => [...tr.cells].slice(0, 4).map(c => c.textContent.trim()))

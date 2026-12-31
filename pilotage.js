@@ -1716,7 +1716,9 @@ function buildPrintReport(monthValue, target = 'all') {
         const leave = leaveForDate(emp.id, date, 'validated');
         const planned = isPlannedWorkingDay(emp.id, date);
         const segs = segmentsFor(emp.id, date);
-        return planned || !!entry || !!leave || segs.length > 0;
+        // Les congés se posent du lundi au samedi : un dimanche n'est pas un jour de congé.
+        const sunday = dateObjFromIso(date).getDay() === 0;
+        return planned || !!entry || (!!leave && !sunday) || segs.length > 0;
       });
 
       const rows = visibleDates
@@ -1736,7 +1738,8 @@ function buildPrintReport(monthValue, target = 'all') {
             segs.length > 0 || entry?.status === 'worked' || (total > 0 && !isFullDayLeave(leave));
           const incomplete = planned && !complete;
           if (worked) workedDays++;
-          if (leave) leaveDays += isFullDayLeave(leave) ? 1 : 0.5;
+          if (leave && dateObjFromIso(date).getDay() !== 0)
+            leaveDays += isFullDayLeave(leave) ? 1 : 0.5;
           if (incomplete) incompleteDays++;
 
           let status = 'Prévu';

@@ -115,6 +115,7 @@ Les validations réutilisent `api_owner_validate_entry` et ses contrôles de ses
 ## Congés payés et jours fériés
 
 - Un jour de congé payé validé compte pour contrat ÷ 5 (8h12 pour 41 h), du lundi au vendredi. Ces heures entrent dans les totaux et le compte temps, mais ne sont imputées à aucun employeur.
+- Les jours de congé se décomptent du lundi au samedi : le samedi compte un jour mais aucune heure (6 jours posés = 41 h), le dimanche ne compte pas.
 - Un jour férié l’emporte sur le congé ou le RTT posé autour de lui : il s’affiche « Férié » et ne compte ni comme congé, ni en heures. Si le Pilotage a prévu ce férié comme travaillé, c’est le congé qui compte.
 - Un RTT ne compte aucune heure ; il est déduit du compte temps.
 
